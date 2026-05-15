@@ -1,0 +1,820 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+import { motion, useScroll, useTransform, AnimatePresence, useInView } from "framer-motion";
+
+/* ─── DESIGN TOKENS ─────────────────────────────────────────────────────────── */
+const T = {
+  bg:       "#050509",
+  surface:  "#0C0D14",
+  card:     "#0F1119",
+  gold:     "#E8B84B",
+  goldLo:   "#E8B84B22",
+  goldMid:  "#E8B84B55",
+  cyan:     "#22D3EE",
+  cyanLo:   "#22D3EE18",
+  white:    "#F0EDE8",
+  muted:    "#6B7280",
+  dimmed:   "#3D4047",
+};
+
+/* ─── PARTICLE CANVAS ───────────────────────────────────────────────────────── */
+function Particles() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas.getContext("2d");
+    let raf;
+    const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
+    resize();
+    window.addEventListener("resize", resize);
+
+    const COUNT = 70;
+    const pts = Array.from({ length: COUNT }, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      r: Math.random() * 1.4 + 0.3,
+      vx: (Math.random() - 0.5) * 0.25,
+      vy: (Math.random() - 0.5) * 0.25,
+      gold: Math.random() > 0.6,
+    }));
+
+    const draw = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      pts.forEach(p => {
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0) p.x = canvas.width; if (p.x > canvas.width) p.x = 0;
+        if (p.y < 0) p.y = canvas.height; if (p.y > canvas.height) p.y = 0;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.gold ? "#E8B84B66" : "#22D3EE44";
+        ctx.fill();
+      });
+      // connections
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d < 110) {
+            ctx.beginPath();
+            ctx.strokeStyle = `rgba(232,184,75,${0.08 * (1 - d / 110)})`;
+            ctx.lineWidth = 0.5;
+            ctx.moveTo(pts[i].x, pts[i].y);
+            ctx.lineTo(pts[j].x, pts[j].y);
+            ctx.stroke();
+          }
+        }
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
+  }, []);
+  return <canvas ref={ref} style={{ position: "fixed", inset: 0, zIndex: 0, opacity: 0.55, pointerEvents: "none" }} />;
+}
+
+/* ─── NOISE OVERLAY ─────────────────────────────────────────────────────────── */
+function Noise() {
+  return (
+    <div style={{
+      position: "fixed", inset: 0, zIndex: 1, pointerEvents: "none",
+      backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
+      opacity: 0.018
+    }} />
+  );
+}
+
+/* ─── GLOW ORBS ─────────────────────────────────────────────────────────────── */
+function Orbs() {
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none", overflow: "hidden" }}>
+      <div style={{ position: "absolute", top: "-15%", left: "35%", width: 700, height: 500, background: "radial-gradient(ellipse, #E8B84B0D 0%, transparent 70%)", filter: "blur(50px)" }} />
+      <div style={{ position: "absolute", top: "30%", right: "-10%", width: 500, height: 500, background: "radial-gradient(ellipse, #22D3EE0A 0%, transparent 70%)", filter: "blur(60px)" }} />
+      <div style={{ position: "absolute", bottom: "10%", left: "10%", width: 400, height: 400, background: "radial-gradient(ellipse, #E8B84B08 0%, transparent 70%)", filter: "blur(70px)" }} />
+    </div>
+  );
+}
+
+/* ─── CURSOR ────────────────────────────────────────────────────────────────── */
+function Cursor() {
+  const [pos, setPos] = useState({ x: -100, y: -100 });
+  const [hov, setHov] = useState(false);
+  useEffect(() => {
+    const m = e => setPos({ x: e.clientX, y: e.clientY });
+    const over = e => { if (e.target.closest("a,button,[data-hover]")) setHov(true); };
+    const out = e => { if (e.target.closest("a,button,[data-hover]")) setHov(false); };
+    window.addEventListener("mousemove", m);
+    window.addEventListener("mouseover", over);
+    window.addEventListener("mouseout", out);
+    return () => { window.removeEventListener("mousemove", m); window.removeEventListener("mouseover", over); window.removeEventListener("mouseout", out); };
+  }, []);
+  return (
+    <>
+      <motion.div animate={{ x: pos.x - 4, y: pos.y - 4, scale: hov ? 0 : 1 }} transition={{ type: "spring", stiffness: 900, damping: 40 }} style={{ position: "fixed", width: 8, height: 8, borderRadius: "50%", background: "#E8B84B", zIndex: 9999, pointerEvents: "none", top: 0, left: 0 }} />
+      <motion.div animate={{ x: pos.x - 20, y: pos.y - 20, scale: hov ? 1.6 : 1, opacity: hov ? 1 : 0.3 }} transition={{ type: "spring", stiffness: 200, damping: 25 }} style={{ position: "fixed", width: 40, height: 40, borderRadius: "50%", border: "1px solid #E8B84B66", zIndex: 9998, pointerEvents: "none", top: 0, left: 0 }} />
+    </>
+  );
+}
+
+/* ─── REVEAL WRAPPER ────────────────────────────────────────────────────────── */
+function Reveal({ children, delay = 0, direction = "up" }) {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: "-80px" });
+  const variants = {
+    hidden: { opacity: 0, y: direction === "up" ? 32 : direction === "down" ? -32 : 0, x: direction === "left" ? 32 : direction === "right" ? -32 : 0 },
+    show: { opacity: 1, y: 0, x: 0 }
+  };
+  return (
+    <motion.div ref={ref} variants={variants} initial="hidden" animate={inView ? "show" : "hidden"} transition={{ duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] }}>
+      {children}
+    </motion.div>
+  );
+}
+
+/* ─── SECTION LABEL ─────────────────────────────────────────────────────────── */
+function SectionLabel({ num, text }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
+      <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.gold, letterSpacing: "0.25em", opacity: 0.7 }}>{num}</span>
+      <div style={{ width: 32, height: 1, background: T.gold, opacity: 0.4 }} />
+      <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.muted, letterSpacing: "0.2em" }}>{text}</span>
+    </div>
+  );
+}
+
+/* ─── GLASS CARD ────────────────────────────────────────────────────────────── */
+function Glass({ children, style = {}, hover = true, glow = false }) {
+  const [over, setOver] = useState(false);
+  return (
+    <div
+      onMouseEnter={() => hover && setOver(true)}
+      onMouseLeave={() => hover && setOver(false)}
+      data-hover
+      style={{
+        background: over ? "#13151E" : T.card,
+        border: `1px solid ${over ? T.goldMid : T.dimmed}`,
+        borderRadius: 16,
+        backdropFilter: "blur(12px)",
+        boxShadow: over ? `0 0 32px ${T.goldLo}, inset 0 1px 0 ${T.goldLo}` : glow ? `0 0 24px ${T.goldLo}` : "none",
+        transition: "all 0.35s cubic-bezier(0.22,1,0.36,1)",
+        ...style
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/* ─── BUTTON ────────────────────────────────────────────────────────────────── */
+function Btn({ children, href = "#", primary = false, style = {} }) {
+  const [hov, setHov] = useState(false);
+  const base = {
+    padding: "13px 28px", borderRadius: 10, fontFamily: "'DM Mono', monospace",
+    fontSize: 12, letterSpacing: "0.12em", textDecoration: "none",
+    display: "inline-flex", alignItems: "center", gap: 8,
+    cursor: "pointer", border: "none", transition: "all 0.25s ease",
+    ...style
+  };
+  return (
+    <a href={href} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} data-hover
+      style={primary ? {
+        ...base,
+        background: hov ? "#F0C85B" : T.gold,
+        color: "#06060A",
+        fontWeight: 700,
+        boxShadow: hov ? `0 0 48px #E8B84B60, 0 4px 20px #E8B84B30` : `0 0 24px #E8B84B40`,
+        transform: hov ? "translateY(-2px)" : "none"
+      } : {
+        ...base,
+        background: hov ? T.goldLo : "transparent",
+        color: hov ? T.gold : T.white,
+        border: `1px solid ${hov ? T.goldMid : T.dimmed}`,
+        transform: hov ? "translateY(-2px)" : "none"
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/* ─── NAVBAR ────────────────────────────────────────────────────────────────── */
+function Navbar() {
+  const [scrolled, setScrolled] = useState(false);
+  const [active, setActive] = useState("home");
+  useEffect(() => {
+    const fn = () => setScrolled(window.scrollY > 60);
+    window.addEventListener("scroll", fn);
+    return () => window.removeEventListener("scroll", fn);
+  }, []);
+  const links = ["About", "Skills", "Projects", "Journey", "Services", "Contact"];
+  return (
+    <motion.header
+      initial={{ y: -80, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={{ duration: 0.7, delay: 0.2 }}
+      style={{
+        position: "fixed", top: 0, width: "100%", zIndex: 500,
+        background: scrolled ? "rgba(5,5,9,0.88)" : "transparent",
+        backdropFilter: scrolled ? "blur(20px)" : "none",
+        borderBottom: scrolled ? `1px solid ${T.dimmed}` : "1px solid transparent",
+        transition: "all 0.4s ease"
+      }}
+    >
+      <div style={{ maxWidth: 1140, margin: "0 auto", padding: "18px 28px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        {/* Logo */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 28, height: 28, borderRadius: 8, background: `linear-gradient(135deg, ${T.gold}, #C49A20)`, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 0 16px ${T.goldMid}` }}>
+            <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, fontWeight: 700, color: "#06060A" }}>S</span>
+          </div>
+          <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 13, color: T.white, letterSpacing: "0.1em" }}>
+            Sunusi<span style={{ color: T.gold }}>.</span>
+          </span>
+        </div>
+        {/* Links */}
+        <nav style={{ display: "flex", gap: 28 }}>
+          {links.map(l => (
+            <a key={l} href={`#${l.toLowerCase()}`} data-hover style={{
+              fontFamily: "'DM Mono', monospace", fontSize: 11, letterSpacing: "0.15em",
+              color: T.muted, textDecoration: "none", transition: "color 0.2s",
+              position: "relative"
+            }}
+              onMouseEnter={e => e.target.style.color = T.gold}
+              onMouseLeave={e => e.target.style.color = T.muted}
+            >
+              {l}
+            </a>
+          ))}
+        </nav>
+        {/* CTA */}
+        <Btn href="#contact" primary style={{ padding: "9px 20px", fontSize: 11 }}>Hire Me →</Btn>
+      </div>
+    </motion.header>
+  );
+}
+
+/* ─── HERO ──────────────────────────────────────────────────────────────────── */
+function Hero() {
+  return (
+    <section id="home" style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "140px 24px 80px", textAlign: "center", position: "relative" }}>
+      {/* Decorative ring */}
+      <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 600, height: 600, borderRadius: "50%", border: `1px solid ${T.goldLo}`, pointerEvents: "none", animation: "spin 30s linear infinite" }} />
+      <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 800, height: 800, borderRadius: "50%", border: `1px solid ${T.cyanLo}`, pointerEvents: "none", animation: "spin 50s linear infinite reverse" }} />
+
+      <div style={{ maxWidth: 860, position: "relative", zIndex: 2 }}>
+        {/* Badge */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.6 }}
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, background: T.goldLo, border: `1px solid ${T.goldMid}`, borderRadius: 100, padding: "7px 18px", marginBottom: 36 }}
+        >
+          <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#22D3EE", display: "inline-block", boxShadow: "0 0 8px #22D3EE" }} />
+          <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.gold, letterSpacing: "0.18em" }}>AVAILABLE FOR COLLABORATIONS</span>
+        </motion.div>
+
+        {/* Name */}
+        <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}>
+          <h1 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(52px, 9vw, 104px)", fontWeight: 700, lineHeight: 0.95, color: T.white, marginBottom: 4 }}>
+            Sunusi
+          </h1>
+          <h1 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(52px, 9vw, 104px)", fontWeight: 700, lineHeight: 0.95, color: "transparent", WebkitTextStroke: `1.5px ${T.gold}`, marginBottom: 28 }}>
+            Danjuma Ali
+          </h1>
+        </motion.div>
+
+        {/* Role pills */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.35 }}
+          style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginBottom: 28 }}
+        >
+          {["Web3 Advocate", "Crypto Marketer", "Content Creator", "Founder @SCTvAfrica"].map(r => (
+            <span key={r} style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.cyan, background: T.cyanLo, border: `1px solid #22D3EE30`, borderRadius: 100, padding: "5px 14px", letterSpacing: "0.1em" }}>{r}</span>
+          ))}
+        </motion.div>
+
+        {/* Tagline */}
+        <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.5 }}
+          style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontSize: "clamp(16px, 2.5vw, 22px)", color: T.muted, lineHeight: 1.75, maxWidth: 600, margin: "0 auto 44px", fontStyle: "italic" }}
+        >
+          Onboarding Africa into the blockchain era — one community, one mind, one block at a time.
+        </motion.p>
+
+        {/* CTAs */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.65 }}
+          style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}
+        >
+          <Btn href="#projects" primary>View Projects ↗</Btn>
+          <Btn href="#contact">Hire Me</Btn>
+          <Btn href="https://twitter.com/SunusiMinjibir">𝕏 @SunusiMinjibir</Btn>
+        </motion.div>
+
+        {/* Stats */}
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1, delay: 1 }}
+          style={{ display: "flex", gap: 0, justifyContent: "center", marginTop: 72, flexWrap: "wrap" }}
+        >
+          {[["250K+", "Community Members"], ["46K+", "Twitter Followers"], ["2016", "In Crypto Since"], ["20+", "Protocol Partners"]].map(([n, l], i) => (
+            <div key={l} style={{ padding: "24px 36px", borderRight: i < 3 ? `1px solid ${T.dimmed}` : "none", textAlign: "center" }}>
+              <div style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 36, fontWeight: 700, color: T.gold, lineHeight: 1 }}>{n}</div>
+              <div style={{ fontFamily: "'DM Mono', monospace", fontSize: 10, color: T.muted, letterSpacing: "0.15em", marginTop: 6 }}>{l}</div>
+            </div>
+          ))}
+        </motion.div>
+      </div>
+
+      {/* Scroll indicator */}
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.5 }}
+        style={{ position: "absolute", bottom: 36, left: "50%", transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}
+      >
+        <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 9, color: T.muted, letterSpacing: "0.2em" }}>SCROLL</span>
+        <motion.div animate={{ y: [0, 8, 0] }} transition={{ repeat: Infinity, duration: 1.6 }}
+          style={{ width: 1, height: 32, background: `linear-gradient(to bottom, ${T.gold}, transparent)` }}
+        />
+      </motion.div>
+    </section>
+  );
+}
+
+/* ─── ABOUT ─────────────────────────────────────────────────────────────────── */
+function About() {
+  return (
+    <section id="about" style={{ maxWidth: 1140, margin: "0 auto", padding: "100px 28px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 72, alignItems: "center" }}>
+        <Reveal>
+          <SectionLabel num="01" text="ABOUT ME" />
+          <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(36px, 4vw, 52px)", fontWeight: 700, color: T.white, lineHeight: 1.15, marginBottom: 24 }}>
+            Bridging Africa &<br /><span style={{ color: T.gold }}>Web3</span> Since 2016
+          </h2>
+          <p style={{ color: T.muted, lineHeight: 1.9, fontSize: 14, marginBottom: 18 }}>
+            I'm Sunusi Danjuma Ali — crypto analyst, content creator, and founder of SCTvAfrica. I entered the blockchain space in late 2016 and have since built one of Africa's most engaged Web3 communities.
+          </p>
+          <p style={{ color: T.muted, lineHeight: 1.9, fontSize: 14, marginBottom: 28 }}>
+            Currently pursuing an MBA in Marketing at Dangote Business School, Bayero University Kano — combining academic rigour with real-world crypto market experience to shape the next wave of African digital ownership.
+          </p>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            {[{ k: "📍", v: "Kano, Nigeria" }, { k: "🎓", v: "MBA · BUK" }, { k: "✅", v: "46K Verified" }, { k: "🕌", v: "Muslim · Builder" }].map(({ k, v }) => (
+              <span key={v} style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.white, background: T.surface, border: `1px solid ${T.dimmed}`, borderRadius: 8, padding: "7px 14px" }}>{k} {v}</span>
+            ))}
+          </div>
+        </Reveal>
+
+        <Reveal delay={0.2}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+            {[
+              { icon: "🌍", title: "Pan-African Reach", sub: "Active across 15+ countries" },
+              { icon: "⛓️", title: "On-Chain Native", sub: "DeFi, NFTs, L1s & L2s" },
+              { icon: "📢", title: "Grassroots Power", sub: "250K+ community members" },
+              { icon: "🎓", title: "Academic Edge", sub: "MBA · Marketing Specialist" },
+            ].map(({ icon, title, sub }) => (
+              <Glass key={title} style={{ padding: 20 }}>
+                <div style={{ fontSize: 28, marginBottom: 10 }}>{icon}</div>
+                <div style={{ fontFamily: "'DM Mono', monospace", fontSize: 12, color: T.gold, marginBottom: 6 }}>{title}</div>
+                <div style={{ fontSize: 12, color: T.muted }}>{sub}</div>
+              </Glass>
+            ))}
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+/* ─── SKILLS ────────────────────────────────────────────────────────────────── */
+function Skills() {
+  const skills = [
+    { name: "Web3 Education", pct: 95, color: T.gold },
+    { name: "Community Growth", pct: 92, color: "#22D3EE" },
+    { name: "Crypto Marketing", pct: 90, color: T.gold },
+    { name: "Content Strategy", pct: 88, color: "#22D3EE" },
+    { name: "Brand Building", pct: 85, color: T.gold },
+    { name: "Token Ecosystems", pct: 80, color: "#22D3EE" },
+  ];
+  const tags = ["Twitter/X", "Telegram", "YouTube", "DeFi", "NFTs", "Layer2", "DAO Governance", "Tokenomics", "Grassroots", "MBA Marketing", "Crypto Analysis", "Community Ops"];
+
+  return (
+    <section id="skills" style={{ maxWidth: 1140, margin: "0 auto", padding: "100px 28px" }}>
+      <Reveal>
+        <SectionLabel num="02" text="SKILLS & EXPERTISE" />
+        <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(36px, 4vw, 52px)", fontWeight: 700, color: T.white, marginBottom: 52 }}>
+          Core <span style={{ color: T.gold }}>Capabilities</span>
+        </h2>
+      </Reveal>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 48 }}>
+        <Reveal delay={0.1}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            {skills.map(({ name, pct, color }, i) => (
+              <div key={name}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                  <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 12, color: T.white }}>{name}</span>
+                  <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.muted }}>{pct}%</span>
+                </div>
+                <div style={{ height: 3, background: T.dimmed, borderRadius: 2, overflow: "hidden" }}>
+                  <motion.div
+                    initial={{ width: 0 }}
+                    whileInView={{ width: `${pct}%` }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 1.2, delay: i * 0.1, ease: "easeOut" }}
+                    style={{ height: "100%", background: `linear-gradient(90deg, ${color}, ${color}88)`, borderRadius: 2, boxShadow: `0 0 8px ${color}60` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Reveal>
+
+        <Reveal delay={0.2}>
+          <div>
+            <div style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.muted, letterSpacing: "0.15em", marginBottom: 20 }}>TOOLS & PLATFORMS</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+              {tags.map((t, i) => (
+                <motion.span key={t}
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  whileInView={{ opacity: 1, scale: 1 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: i * 0.05 }}
+                  whileHover={{ borderColor: T.gold, color: T.gold, scale: 1.04 }}
+                  style={{
+                    fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.muted,
+                    background: T.surface, border: `1px solid ${T.dimmed}`,
+                    borderRadius: 8, padding: "8px 14px", cursor: "default",
+                    transition: "all 0.2s"
+                  }}
+                >
+                  {t}
+                </motion.span>
+              ))}
+            </div>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+/* ─── PROJECTS ──────────────────────────────────────────────────────────────── */
+const projects = [
+  {
+    title: "SCTvAfrica Academy",
+    desc: "A structured Web3 learning platform delivering crypto literacy modules across Sub-Saharan Africa. 10,000+ students onboarded with hands-on DeFi and blockchain fundamentals.",
+    tags: ["Education", "Web3", "Community"],
+    accent: T.gold,
+    icon: "🎓",
+    demo: "https://linktr.ee/sunusidanjumaa",
+    stats: "10K+ Students",
+  },
+  {
+    title: "Crypto Awareness Campaign",
+    desc: "Multi-platform awareness drive across Twitter, Telegram & YouTube reaching 500K+ Africans with actionable, accessible Web3 knowledge and market insights.",
+    tags: ["Marketing", "Content", "Viral"],
+    accent: "#22D3EE",
+    icon: "📡",
+    demo: "https://twitter.com/SunusiMinjibir",
+    stats: "500K+ Reached",
+  },
+  {
+    title: "Web3 Community Network",
+    desc: "Pan-African network of 250,000+ crypto enthusiasts, builders & educators collaborating to accelerate blockchain adoption, incubate projects, and grow local markets.",
+    tags: ["Community", "DAO", "Ecosystem"],
+    accent: "#A78BFA",
+    icon: "🌐",
+    demo: "https://twitter.com/SCTvAfrica",
+    stats: "250K Members",
+  },
+  {
+    title: "SCTvAfrica YouTube Channel",
+    desc: "Dedicated crypto education channel producing analysis, tutorials, and market breakdowns in accessible formats for African audiences. Growing steadily since 2020.",
+    tags: ["Video", "Analysis", "Education"],
+    accent: "#F87171",
+    icon: "🎬",
+    demo: "https://youtube.com/@SunusiCryptoTV",
+    stats: "Crypto TV",
+  },
+  {
+    title: "Protocol Partnership Program",
+    desc: "Strategic consultation and community integration for 20+ blockchain protocols seeking African market penetration — from tokenomics review to grassroots ambassador programs.",
+    tags: ["Consulting", "B2B", "Web3"],
+    accent: T.gold,
+    icon: "🤝",
+    demo: "#contact",
+    stats: "20+ Protocols",
+  },
+  {
+    title: "NFT Literacy Initiative",
+    desc: "Grassroots NFT education program explaining digital ownership and creator economy to first-time African collectors. Demystifying Web3 wallets and on-chain assets.",
+    tags: ["NFTs", "Literacy", "Onboarding"],
+    accent: "#22D3EE",
+    icon: "🖼️",
+    demo: "#",
+    stats: "[ Placeholder ]",
+  },
+];
+
+function Projects() {
+  return (
+    <section id="projects" style={{ maxWidth: 1140, margin: "0 auto", padding: "100px 28px" }}>
+      <Reveal>
+        <SectionLabel num="03" text="PROJECTS" />
+        <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(36px, 4vw, 52px)", fontWeight: 700, color: T.white, marginBottom: 52 }}>
+          Signature <span style={{ color: T.gold }}>Work</span>
+        </h2>
+      </Reveal>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 24 }}>
+        {projects.map(({ title, desc, tags, accent, icon, demo, stats }, i) => (
+          <Reveal key={title} delay={i * 0.08}>
+            <Glass style={{ padding: 0, overflow: "hidden", height: "100%" }}>
+              {/* Header */}
+              <div style={{ height: 140, background: `linear-gradient(135deg, ${accent}18 0%, ${T.surface} 100%)`, position: "relative", padding: "24px 24px 0" }}>
+                <div style={{ position: "absolute", inset: 0, background: `radial-gradient(circle at 20% 50%, ${accent}22, transparent 70%)` }} />
+                <div style={{ fontSize: 40 }}>{icon}</div>
+                <div style={{ position: "absolute", top: 16, right: 16, fontFamily: "'DM Mono', monospace", fontSize: 10, color: accent, background: `${accent}18`, border: `1px solid ${accent}33`, borderRadius: 100, padding: "4px 12px", letterSpacing: "0.1em" }}>
+                  {stats}
+                </div>
+              </div>
+              {/* Body */}
+              <div style={{ padding: "20px 24px 24px" }}>
+                <h3 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22, fontWeight: 700, color: T.white, marginBottom: 10 }}>{title}</h3>
+                <p style={{ fontSize: 13, color: T.muted, lineHeight: 1.8, marginBottom: 16 }}>{desc}</p>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 20 }}>
+                  {tags.map(t => (
+                    <span key={t} style={{ fontFamily: "'DM Mono', monospace", fontSize: 9, color: accent, background: `${accent}15`, border: `1px solid ${accent}30`, borderRadius: 6, padding: "3px 9px", letterSpacing: "0.1em" }}>{t}</span>
+                  ))}
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <a href={demo} target="_blank" rel="noreferrer" data-hover style={{
+                    fontFamily: "'DM Mono', monospace", fontSize: 11, color: accent,
+                    background: `${accent}15`, border: `1px solid ${accent}30`,
+                    borderRadius: 8, padding: "8px 16px", textDecoration: "none",
+                    transition: "all 0.2s",
+                    letterSpacing: "0.08em"
+                  }}
+                    onMouseEnter={e => { e.target.style.background = `${accent}28`; }}
+                    onMouseLeave={e => { e.target.style.background = `${accent}15`; }}
+                  >
+                    Explore ↗
+                  </a>
+                </div>
+              </div>
+            </Glass>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ─── JOURNEY ───────────────────────────────────────────────────────────────── */
+const timeline = [
+  { year: "2016", role: "Entered Crypto", org: "Self-taught", detail: "Discovered Bitcoin and began deep research into blockchain fundamentals, DeFi primitives, and tokenomics." },
+  { year: "2020", role: "Content Creator", org: "SunusiCryptoTV", detail: "Launched YouTube channel and social media presence to educate Nigerian audiences on crypto basics and market analysis." },
+  { year: "2021", role: "Founder", org: "SCTvAfrica", detail: "Built SCTvAfrica into a Web3 education and growth ecosystem focused on onboarding Africans into blockchain technology." },
+  { year: "2022", role: "Community Builder", org: "Web3 Network", detail: "Scaled community to 250K+ members across Telegram, Twitter, and YouTube. Partnered with major L1 and L2 protocols." },
+  { year: "2023", role: "Protocol Partner", org: "20+ Blockchains", detail: "Strategic ambassador and marketing lead for 20+ blockchain protocols entering African markets." },
+  { year: "2024", role: "MBA Candidate", org: "BUK · Dangote School", detail: "Enrolled in MBA specializing in Marketing at prestigious Dangote Business School, Bayero University Kano." },
+];
+
+function Journey() {
+  return (
+    <section id="journey" style={{ maxWidth: 1140, margin: "0 auto", padding: "100px 28px" }}>
+      <Reveal>
+        <SectionLabel num="04" text="EXPERIENCE" />
+        <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(36px, 4vw, 52px)", fontWeight: 700, color: T.white, marginBottom: 52 }}>
+          The <span style={{ color: T.gold }}>Timeline</span>
+        </h2>
+      </Reveal>
+
+      <div style={{ position: "relative" }}>
+        {/* Line */}
+        <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 1, background: `linear-gradient(to bottom, ${T.gold}, #22D3EE, ${T.gold}44)`, marginLeft: 11 }} />
+
+        <div style={{ paddingLeft: 44, display: "flex", flexDirection: "column", gap: 12 }}>
+          {timeline.map(({ year, role, org, detail }, i) => (
+            <Reveal key={year} delay={i * 0.1}>
+              <div style={{ position: "relative" }}>
+                {/* Dot */}
+                <div style={{ position: "absolute", left: -44, top: 20, width: 22, height: 22, borderRadius: "50%", background: i % 2 === 0 ? T.gold : "#22D3EE", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 0 14px ${i % 2 === 0 ? T.gold : "#22D3EE"}80` }}>
+                  <div style={{ width: 8, height: 8, borderRadius: "50%", background: T.bg }} />
+                </div>
+                <Glass style={{ padding: "20px 28px" }}>
+                  <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
+                    <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.gold, letterSpacing: "0.15em", minWidth: 36 }}>{year}</span>
+                    <div>
+                      <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
+                        <span style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 20, fontWeight: 700, color: T.white }}>{role}</span>
+                        <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 10, color: T.muted, background: T.surface, border: `1px solid ${T.dimmed}`, borderRadius: 6, padding: "3px 10px" }}>{org}</span>
+                      </div>
+                      <p style={{ fontSize: 13, color: T.muted, lineHeight: 1.8 }}>{detail}</p>
+                    </div>
+                  </div>
+                </Glass>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─── SERVICES ──────────────────────────────────────────────────────────────── */
+function Services() {
+  const svcs = [
+    { icon: "🧭", title: "Web3 Consulting", desc: "Strategic market entry guidance for blockchain protocols targeting African ecosystems.", tag: "STRATEGY" },
+    { icon: "🏗️", title: "Community Building", desc: "End-to-end community architecture: onboarding flows, moderation ops, ambassador programs.", tag: "GROWTH" },
+    { icon: "📝", title: "Content Strategy", desc: "Narrative and content systems that convert newcomers into loyal on-chain participants.", tag: "CONTENT" },
+    { icon: "📣", title: "Crypto Marketing", desc: "Campaigns that drive real adoption — not just noise. Data-informed, culturally grounded.", tag: "MARKETING" },
+    { icon: "🎓", title: "Education Programs", desc: "Custom Web3 literacy modules for universities, institutions, and corporate audiences.", tag: "EDUCATION" },
+    { icon: "🤝", title: "Brand Partnerships", desc: "Ambassador deals and co-marketing for protocols seeking authentic African reach.", tag: "PARTNERSHIPS" },
+  ];
+
+  return (
+    <section id="services" style={{ maxWidth: 1140, margin: "0 auto", padding: "100px 28px" }}>
+      <Reveal>
+        <SectionLabel num="05" text="SERVICES" />
+        <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(36px, 4vw, 52px)", fontWeight: 700, color: T.white, marginBottom: 52 }}>
+          How We <span style={{ color: T.gold }}>Partner</span>
+        </h2>
+      </Reveal>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 20 }}>
+        {svcs.map(({ icon, title, desc, tag }, i) => (
+          <Reveal key={title} delay={i * 0.08}>
+            <Glass style={{ padding: "28px 28px 32px", position: "relative", overflow: "hidden" }}>
+              <div style={{ position: "absolute", top: 0, right: 0, width: 100, height: 100, background: `radial-gradient(circle at 100% 0%, ${T.goldLo}, transparent 70%)` }} />
+              <div style={{ fontFamily: "'DM Mono', monospace", fontSize: 9, color: T.gold, letterSpacing: "0.2em", background: T.goldLo, border: `1px solid ${T.goldMid}`, borderRadius: 6, padding: "4px 10px", display: "inline-block", marginBottom: 16 }}>{tag}</div>
+              <div style={{ fontSize: 32, marginBottom: 14 }}>{icon}</div>
+              <h3 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22, fontWeight: 700, color: T.white, marginBottom: 10 }}>{title}</h3>
+              <p style={{ fontSize: 13, color: T.muted, lineHeight: 1.8 }}>{desc}</p>
+            </Glass>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ─── TESTIMONIALS ──────────────────────────────────────────────────────────── */
+function Testimonials() {
+  const items = [
+    { quote: "Sunusi doesn't just talk Web3 — he builds the bridges that bring Africans across.", author: "Lagos Blockchain Summit", handle: "@LBSummit" },
+    { quote: "One of Africa's most authentic voices in crypto education. Real grassroots energy, real results.", author: "DeFi Africa Alliance", handle: "@DeFiAfrica" },
+    { quote: "Built strong crypto communities from scratch with discipline and genuine care for the audience.", author: "Web3 Community Partner", handle: "[ Add Testimonial ]" },
+    { quote: "His MBA background combined with years of on-chain experience makes him uniquely valuable.", author: "Protocol Growth Lead", handle: "[ Add Testimonial ]" },
+  ];
+
+  return (
+    <section style={{ maxWidth: 1140, margin: "0 auto", padding: "100px 28px" }}>
+      <Reveal>
+        <SectionLabel num="06" text="TESTIMONIALS" />
+        <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(36px, 4vw, 52px)", fontWeight: 700, color: T.white, marginBottom: 52 }}>
+          Words From the <span style={{ color: T.gold }}>Community</span>
+        </h2>
+      </Reveal>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 20 }}>
+        {items.map(({ quote, author, handle }, i) => (
+          <Reveal key={i} delay={i * 0.1}>
+            <Glass style={{ padding: "28px" }}>
+              <div style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 56, color: T.gold, lineHeight: 0.8, marginBottom: 16, opacity: 0.5 }}>"</div>
+              <p style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontSize: 15, color: "#C4B89A", lineHeight: 1.85, fontStyle: "italic", marginBottom: 20 }}>{quote}</p>
+              <div>
+                <div style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.white }}>{author}</div>
+                <div style={{ fontFamily: "'DM Mono', monospace", fontSize: 10, color: T.muted, marginTop: 3 }}>{handle}</div>
+              </div>
+            </Glass>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ─── SOCIAL LINKS ──────────────────────────────────────────────────────────── */
+function Socials() {
+  const links = [
+    { label: "Twitter / X", handle: "@SunusiMinjibir", url: "https://twitter.com/SunusiMinjibir", icon: "𝕏", color: T.white },
+    { label: "SCTvAfrica", handle: "@SCTvAfrica", url: "https://twitter.com/SCTvAfrica", icon: "🌍", color: T.gold },
+    { label: "YouTube", handle: "@SunusiCryptoTV", url: "https://youtube.com/@SunusiCryptoTV", icon: "▶", color: "#F87171" },
+    { label: "Linktree", handle: "linktr.ee/sunusidanjumaa", url: "https://linktr.ee/sunusidanjumaa", icon: "🔗", color: "#22D3EE" },
+  ];
+
+  return (
+    <section style={{ maxWidth: 1140, margin: "0 auto", padding: "60px 28px" }}>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "center" }}>
+        {links.map(({ label, handle, url, icon, color }) => (
+          <motion.a key={label} href={url} target="_blank" rel="noreferrer" data-hover
+            whileHover={{ y: -4, borderColor: color }}
+            style={{
+              display: "flex", alignItems: "center", gap: 12,
+              padding: "14px 22px", borderRadius: 12,
+              background: T.card, border: `1px solid ${T.dimmed}`,
+              textDecoration: "none", transition: "border-color 0.2s"
+            }}
+          >
+            <span style={{ fontSize: 18 }}>{icon}</span>
+            <div>
+              <div style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.white }}>{label}</div>
+              <div style={{ fontFamily: "'DM Mono', monospace", fontSize: 10, color: T.muted }}>{handle}</div>
+            </div>
+          </motion.a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ─── CONTACT / CTA ─────────────────────────────────────────────────────────── */
+function Contact() {
+  return (
+    <section id="contact" style={{ maxWidth: 1140, margin: "0 auto", padding: "80px 28px 140px" }}>
+      <Reveal>
+        <Glass glow style={{
+          padding: "80px 56px", borderRadius: 24, textAlign: "center",
+          position: "relative", overflow: "hidden",
+          background: "linear-gradient(135deg, #0D0F1A 0%, #080A12 100%)"
+        }}>
+          {/* Background glow */}
+          <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 50% -10%, #E8B84B10, transparent 60%)" }} />
+          <div style={{ position: "absolute", bottom: 0, left: "50%", transform: "translateX(-50%)", width: 400, height: 1, background: `linear-gradient(90deg, transparent, ${T.goldMid}, transparent)` }} />
+
+          <div style={{ position: "relative" }}>
+            <SectionLabel num="07" text="CONTACT" />
+            <div style={{ display: "flex", justifyContent: "center", marginBottom: 0 }} />
+            <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(40px, 6vw, 72px)", fontWeight: 700, color: T.white, lineHeight: 1.1, marginBottom: 20 }}>
+              Let's Build Africa's<br /><span style={{ color: T.gold }}>Web3 Future</span>
+            </h2>
+            <p style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontSize: 17, color: T.muted, maxWidth: 520, margin: "0 auto 44px", lineHeight: 1.8, fontStyle: "italic" }}>
+              Open for partnerships, Web3 campaigns, speaking engagements, education programs, and strategic collaborations.
+            </p>
+            <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
+              <Btn href="https://linktr.ee/sunusidanjumaa" primary>DM for Collaboration ↗</Btn>
+              <Btn href="https://twitter.com/SunusiMinjibir">𝕏 Twitter / X</Btn>
+              <Btn href="https://youtube.com/@SunusiCryptoTV">▶ YouTube</Btn>
+            </div>
+
+            {/* Contact info */}
+            <div style={{ display: "flex", gap: 32, justifyContent: "center", marginTop: 52, flexWrap: "wrap" }}>
+              {[["📍", "Kano, Nigeria"], ["🕌", "Muslim · Builder · Educator"], ["🎓", "MBA · Dangote Business School"]].map(([i, l]) => (
+                <span key={l} style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.muted }}>{i} {l}</span>
+              ))}
+            </div>
+          </div>
+        </Glass>
+      </Reveal>
+    </section>
+  );
+}
+
+/* ─── FOOTER ────────────────────────────────────────────────────────────────── */
+function Footer() {
+  return (
+    <footer style={{ borderTop: `1px solid ${T.dimmed}`, padding: "28px", textAlign: "center" }}>
+      <div style={{ maxWidth: 1140, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+        <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.muted }}>© 2024 Sunusi Danjuma Ali · SCTvAfrica</span>
+        <span style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.dimmed }}>BUILDING AFRICA'S WEB3 FUTURE</span>
+        <a href="https://twitter.com/SunusiMinjibir" style={{ fontFamily: "'DM Mono', monospace", fontSize: 11, color: T.gold, textDecoration: "none" }}>@SunusiMinjibir ↗</a>
+      </div>
+    </footer>
+  );
+}
+
+/* ─── APP ───────────────────────────────────────────────────────────────────── */
+export default function App() {
+  return (
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap');
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; cursor: none; }
+        body { background: #050509; overflow-x: hidden; }
+        ::-webkit-scrollbar { width: 3px; }
+        ::-webkit-scrollbar-track { background: #050509; }
+        ::-webkit-scrollbar-thumb { background: #E8B84B55; border-radius: 2px; }
+        @keyframes spin { from { transform: translate(-50%,-50%) rotate(0deg); } to { transform: translate(-50%,-50%) rotate(360deg); } }
+        a { cursor: none !important; }
+        button { cursor: none !important; }
+        @media (max-width: 768px) {
+          html { cursor: auto; }
+          a, button { cursor: pointer !important; }
+        }
+      `}</style>
+
+      <div style={{ background: T.bg, color: T.white, minHeight: "100vh", fontFamily: "'Instrument Serif', Georgia, serif" }}>
+        <Particles />
+        <Orbs />
+        <Noise />
+        <Cursor />
+        <Navbar />
+        <div style={{ position: "relative", zIndex: 2 }}>
+          <Hero />
+          <About />
+          <Skills />
+          <Projects />
+          <Journey />
+          <Services />
+          <Testimonials />
+          <Socials />
+          <Contact />
+          <Footer />
+        </div>
+      </div>
+    </>
+  );
+}
